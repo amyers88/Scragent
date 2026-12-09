@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digest {{ day }}</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+  .stats { font-size: .9rem; color: #555; padding: .5rem .75rem; background: #f3f3f3; border-radius: 6px; }
+  .note, .msg { padding: .5rem .75rem; border-radius: 6px; margin: .75rem 0; }
+  .note { background: #fff3cd; } .msg { background: #e7f1ff; }
+  article { border-top: 1px solid #ddd; padding: 1rem 0; }
+  article h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
+  .meta { font-size: .85rem; color: #666; }
+  .tag { display: inline-block; font-size: .75rem; padding: 0 .4rem; border-radius: 4px; background: #e6f4ea; color: #1e6b34; margin-left: .25rem; }
+  .why, .next { font-size: .95rem; }
+  form.rate { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .5rem; }
+  form.rate input[type=text] { flex: 1 1 200px; padding: .35rem; }
+  button { padding: .35rem .7rem; border: 1px solid #bbb; background: #fff; border-radius: 5px; cursor: pointer; }
+  button.on { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .past a { margin-right: .5rem; font-size: .9rem; }
+  .inbox { margin-top: 2rem; border-top: 2px solid #ddd; padding-top: 1rem; }
+  .inbox input { padding: .35rem; width: 100%; box-sizing: border-box; margin-bottom: .4rem; }
+</style>
+</head>
+<body>
+<h1>Digest for {{ day }}</h1>
+<div class="stats">
+  Scanned today: <b>{{ stats.scanned }}</b>
+  · Slop: <b>{{ stats.slop_pct }}%</b>
+  · Cost: <b>${{ "%.3f"|format(stats.cost) }}</b> of ${{ "%.2f"|format(budget) }}
+  {% if stats.failed %}· Failed: {{ stats.failed }}{% endif %}
+  {% if pending %}· Pending: {{ pending }}{% endif %}
+</div>
+{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+{% if digest and digest.note %}<div class="note">{{ digest.note }}</div>{% endif %}
+
+{% if not items %}
+  <p>No items yet for this day. Add a URL below, then run <code>python -m scroll_agent run</code>.</p>
+{% endif %}
+
+{% for it in items %}
+<article id="reel-{{ it.reel_id }}">
+  <h2>{{ it.rank }}. {{ it.headline }}
+    {% if it.is_opportunity %}<span class="tag">opportunity</span>{% endif %}
+  </h2>
+  <div class="meta">
+    Score {{ it.score }}/10 · @{{ it.creator or "unknown" }} · {{ it.source }}
+    · <a href="{{ it.url }}" target="_blank" rel="noopener">original</a>
+  </div>
+  <p>{{ it.summary }}</p>
+  <p class="why"><b>Why you:</b> {{ it.why_matched }}</p>
+  <p class="next"><b>Next step:</b> {{ it.next_step }}</p>
+  <form class="rate" method="post" action="/rate">
+    <input type="hidden" name="reel_id" value="{{ it.reel_id }}">
+    <input type="hidden" name="day" value="{{ day }}">
+    <button name="rating" value="useful" class="{{ 'on' if it.rating == 'useful' }}">Useful</button>
+    <button name="rating" value="not_useful" class="{{ 'on' if it.rating == 'not_useful' }}">Not useful</button>
+    <button name="rating" value="go_deeper" class="{{ 'on' if it.rating == 'go_deeper' }}">Go deeper</button>
+    <input type="text" name="note" placeholder="Optional note" value="{{ it.rating_note or '' }}">
+  </form>
+</article>
+{% endfor %}
+
+<div class="inbox">
+  <h3>Manual inbox</h3>
+  <form method="post" action="/inbox">
+    <input type="url" name="url" placeholder="https://www.instagram.com/reel/..." required>
+    <input type="text" name="caption" placeholder="Optional: paste the caption (used if download fails)">
+    <button type="submit">Add</button>
+  </form>
+</div>
+
+{% if past %}
+<p class="past">Past digests:
+  {% for p in past %}<a href="/digest/{{ p.date }}">{{ p.date }}{% if not p.opened_at %}*{% endif %}</a>{% endfor %}
+  <br><small>* never opened</small>
+</p>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,44 @@
+# Every limit lives here. Nothing in the code is hardcoded.
+
+data_dir: data                  # SQLite db, media, logs
+preferences_file: preferences.md
+
+ingest:
+  daily_reel_cap: 150           # Phase 1: max reels collected from the feed per day
+  download_timeout_seconds: 120
+  cookies_file: null            # optional cookies.txt exported from your browser, if yt-dlp gets refused
+
+process:
+  frames_per_reel: 4            # PRD: 3 to 5
+  frame_width: 512              # px; smaller frames = fewer image tokens
+  media_retention_days: 7       # media auto-deleted after this; text records kept
+  transcription:
+    enabled: true
+    model_size: base            # faster-whisper: tiny, base, small, medium...
+    device: cpu
+    compute_type: int8
+
+models:
+  triage: claude-haiku-5-5
+  score: claude-sonnet-5-5
+  research: claude-sonnet-5-5
+  triage_effort: low
+  score_effort: medium
+
+# USD per million tokens, used to log cost per reel and enforce the budget.
+pricing:
+  claude-haiku-5-5:  {input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125}
+  claude-sonnet-5-5: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}
+  default:           {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
+
+budget:
+  daily_usd: 1.00               # hard stop: processing halts when today's spend hits this
+
+digest:
+  size: 7                       # PRD open question: 5, 7, or 10
+  min_score: 5                  # items scoring below this never make the digest
+  host: 127.0.0.1
+  port: 5050
+
+schedule:
+  runs_per_day: 1               # used by cron instructions in the README
