@@ -31,6 +31,8 @@ def usage_dict(usage: Any) -> dict[str, int]:
         "output_tokens": getattr(usage, "output_tokens", 0) or 0,
         "cache_read_tokens": getattr(usage, "cache_read_input_tokens", 0) or 0,
         "cache_write_tokens": getattr(usage, "cache_creation_input_tokens", 0) or 0,
+        "web_searches": getattr(getattr(usage, "server_tool_use", None),
+                                "web_search_requests", 0) or 0,
     }
 
 
@@ -38,7 +40,8 @@ def cost_of(cfg: Config, model: str, u: dict[str, int]) -> float:
     p = cfg.price(model)
     return (u["input_tokens"] * p["input"] + u["output_tokens"] * p["output"]
             + u["cache_read_tokens"] * p.get("cache_read", p["input"])
-            + u["cache_write_tokens"] * p.get("cache_write", p["input"])) / 1_000_000
+            + u["cache_write_tokens"] * p.get("cache_write", p["input"])) / 1_000_000 \
+        + u.get("web_searches", 0) * float(cfg.get("pricing.web_search_per_1k", 10)) / 1000
 
 
 class LLM:

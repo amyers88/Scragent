@@ -80,6 +80,43 @@ CREATE TABLE IF NOT EXISTS api_calls (
     cost REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_api_calls_day ON api_calls(day);
+
+-- Phase 2 ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS briefs (            -- "go deeper" research
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reel_id INTEGER UNIQUE NOT NULL REFERENCES reels(id),
+    status TEXT NOT NULL DEFAULT 'queued',     -- queued | running | done | failed
+    brief TEXT,                                -- markdown
+    sources TEXT,                              -- JSON [{url, title}]
+    searches INTEGER NOT NULL DEFAULT 0,
+    cost REAL NOT NULL DEFAULT 0,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    done_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS actions (           -- "I actually did something with this"
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reel_id INTEGER NOT NULL REFERENCES reels(id),
+    note TEXT,
+    acted_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS screen_time (       -- manual Instagram minutes per day
+    date TEXT PRIMARY KEY,
+    minutes INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS profile_updates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    ratings_used INTEGER NOT NULL,
+    last_rating_id INTEGER NOT NULL DEFAULT 0, -- ratings after this id are "new"
+    applied INTEGER NOT NULL,                  -- 1 = written to preferences.md
+    changes TEXT,                              -- JSON list of bullet points
+    backup_path TEXT,
+    cost REAL NOT NULL DEFAULT 0
+);
 """
 
 

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brief: {{ b.headline or "reel" }}</title>
+{% if b.status in ('queued', 'running') %}<meta http-equiv="refresh" content="10">{% endif %}
+<style>
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin-top: 1.4rem; }
+  .meta, .nav { font-size: .9rem; color: #555; }
+  .note { padding: .5rem .75rem; border-radius: 6px; background: #fff3cd; }
+  ol.sources { font-size: .9rem; } ol.sources a { word-break: break-all; }
+  button { padding: .35rem .7rem; border: 1px solid #bbb; background: #fff; border-radius: 5px; cursor: pointer; }
+</style>
+</head>
+<body>
+<p class="nav"><a href="/">← Today's digest</a> · <a href="/stats">21-day test</a></p>
+<h1>Go deeper: {{ b.headline or "reel" }}</h1>
+<p class="meta"><a href="{{ b.url }}" target="_blank" rel="noopener">Original reel</a>
+  {% if b.status == 'done' %} · {{ b.searches }} searches · ${{ "%.3f"|format(b.cost) }} · {{ b.done_at }}{% endif %}</p>
+
+{% if b.status in ('queued', 'running') %}
+  <p class="note">Researching… this page refreshes every 10 seconds. It usually takes a minute or two.</p>
+{% elif b.status == 'failed' %}
+  <p class="note">The brief failed: {{ b.error }}</p>
+  <form method="post" action="/brief/{{ b.reel_id }}/retry"><button>Try again</button></form>
+{% else %}
+  {{ html }}
+  {% if sources %}
+  <h2>Sources</h2>
+  <ol class="sources">
+    {% for s in sources %}<li><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.title }}</a></li>{% endfor %}
+  </ol>
+  {% endif %}
+{% endif %}
+</body>
+</html>

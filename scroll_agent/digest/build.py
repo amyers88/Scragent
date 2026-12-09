@@ -38,7 +38,9 @@ def digest_items(db: DB, digest_id: int) -> list[dict]:
     rows = db.q(
         "SELECT di.rank, r.id reel_id, r.url, r.creator, r.source, a.* , "
         " (SELECT rating FROM ratings WHERE reel_id = r.id ORDER BY id DESC LIMIT 1) rating, "
-        " (SELECT note FROM ratings WHERE reel_id = r.id ORDER BY id DESC LIMIT 1) rating_note "
+        " (SELECT note FROM ratings WHERE reel_id = r.id ORDER BY id DESC LIMIT 1) rating_note, "
+        " (SELECT status FROM briefs WHERE reel_id = r.id) brief_status, "
+        " (SELECT COUNT(*) FROM actions WHERE reel_id = r.id) acted "
         "FROM digest_items di JOIN reels r ON r.id = di.reel_id "
         "JOIN analyses a ON a.reel_id = r.id WHERE di.digest_id = ? ORDER BY di.rank",
         (digest_id,))

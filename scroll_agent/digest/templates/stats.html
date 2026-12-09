@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>21-day test</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 1000px; margin: 0 auto; padding: 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.3rem; margin-bottom: .2rem; } h2 { font-size: 1.05rem; margin-top: 1.6rem; }
+  .nav, .sub { font-size: .9rem; color: #555; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { padding: .35rem .5rem; border-bottom: 1px solid #e5e5e5; text-align: left; }
+  td:first-child { white-space: nowrap; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; padding: 0 .5rem; border-radius: 10px; font-size: .8rem; background: #eee; }
+  .pass, .trending-up, .down { background: #e6f4ea; color: #1e6b34; }
+  .fail, .below-target, .not-improving, .not-down, .over { background: #fde8e8; color: #9b1c1c; }
+  .in-progress { background: #e7f1ff; color: #1a4b8c; }
+  .detail { font-size: .8rem; color: #666; }
+  .msg { padding: .5rem .75rem; border-radius: 6px; background: #e7f1ff; }
+  form.inline { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+  form.inline input { padding: .3rem; }
+  button { padding: .35rem .7rem; border: 1px solid #bbb; background: #fff; border-radius: 5px; cursor: pointer; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<p class="nav"><a href="/">← Today's digest</a></p>
+<h1>21-day test</h1>
+<p class="sub">Started {{ s.start }} · day {{ s.elapsed }} of {{ s.days }}</p>
+{% if msg %}<p class="msg">{{ msg }}</p>{% endif %}
+
+<h2>Success criteria</h2>
+<table>
+  <tr><th>Criterion</th><th>So far</th><th>Target</th><th>Status</th></tr>
+  {% for c in s.criteria %}
+  <tr><td>{{ c.name }}{% if c.detail %}<div class="detail">{{ c.detail }}</div>{% endif %}</td>
+      <td>{{ c.value }}</td><td>{{ c.target }}</td>
+      <td><span class="chip {{ c.status|replace(' ', '-') }}">{{ c.status }}</span></td></tr>
+  {% endfor %}
+</table>
+
+<h2>Log today's Instagram screen time</h2>
+<form class="inline" method="post" action="/screentime">
+  <input type="date" name="date" value="{{ s.rows[-1].date if s.rows else '' }}" required>
+  <input type="number" name="minutes" min="0" placeholder="minutes" required style="width:7rem">
+  <button>Save</button>
+  <span class="detail">From Screen Time / Digital Wellbeing.
+    {% if baseline is none %}Set <code>test.baseline_screen_time_minutes</code> in config.yaml to compare.{% else %}Baseline: {{ baseline }} min/day.{% endif %}</span>
+</form>
+
+<h2>Open questions</h2>
+<table>
+  {% set e = s.extras %}
+  <tr><td>Cost per feed reel</td><td class="n">{{ "$%.4f"|format(e.cost_per_feed_reel) if e.cost_per_feed_reel is not none else "-" }}</td>
+      <td class="detail">over {{ e.feed_reels_processed }} feed reels, triage + scoring</td></tr>
+  <tr><td>Projected per day at 150 / 1,000 reels</td>
+      <td class="n">{% if e.projected_150 is not none %}${{ "%.2f"|format(e.projected_150) }} / ${{ "%.2f"|format(e.projected_1000) }}{% else %}-{% endif %}</td><td></td></tr>
+  <tr><td>Useful rate: manual vs feed items</td>
+      <td class="n">{{ e.useful_pct_manual if e.useful_pct_manual is not none else "-" }}% / {{ e.useful_pct_feed if e.useful_pct_feed is not none else "-" }}%</td>
+      <td class="detail">higher for manual points toward a share-to-app product</td></tr>
+  <tr><td>"Go deeper" requests / briefs written</td><td class="n">{{ e.go_deeper_total }} / {{ e.briefs_done }}</td>
+      <td class="detail">{% if e.brief_cost_avg is not none %}avg ${{ "%.3f"|format(e.brief_cost_avg) }} per brief{% endif %}</td></tr>
+</table>
+
+<h2>By day</h2>
+<div class="scroll">
+<table>
+  <tr><th>Date</th><th class="n">Scanned</th><th class="n">Slop</th><th class="n">Ent.</th><th class="n">Valuable</th><th class="n">Manual</th>
+      <th class="n">In digest</th><th>Opened</th><th class="n">Rated</th><th class="n">Useful</th><th class="n">Not</th><th class="n">Deeper</th>
+      <th class="n">Actions</th><th class="n">Cost</th><th class="n">IG min</th></tr>
+  {% for r in s.rows|reverse %}
+  <tr><td>{{ r.date }}</td><td class="n">{{ r.scanned }}</td><td class="n">{{ r.slop }}</td><td class="n">{{ r.entertainment }}</td>
+      <td class="n">{{ r.valuable }}</td><td class="n">{{ r.manual }}</td><td class="n">{{ r.digest_items }}</td>
+      <td>{{ "yes" if r.opened else "no" }}</td><td class="n">{{ r.rated }}</td><td class="n">{{ r.useful }}</td>
+      <td class="n">{{ r.not_useful }}</td><td class="n">{{ r.go_deeper }}</td><td class="n">{{ r.actions }}</td>
+      <td class="n">${{ "%.2f"|format(r.cost) }}</td><td class="n">{{ r.screen_time if r.screen_time is not none else "" }}</td></tr>
+  {% endfor %}
+</table>
+</div>
+</body>
+</html>

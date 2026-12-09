@@ -11,6 +11,7 @@ from .feedback.ratings import rate
 from .ingest.manual import add_manual
 from .notify import resume
 from .pipeline import cleanup_media, run
+from .score.llm import LLM
 from .storage.db import DB, today
 
 
@@ -41,6 +42,18 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("rating", choices=["useful", "not_useful", "go_deeper"])
     r.add_argument("--note")
     sub.add_parser("status", help="queue and today's numbers")
+    sub.add_parser("stats", help="21-day test progress against the success criteria")
+    sub.add_parser("deeper", help="write queued 'go deeper' research briefs now")
+    pf = sub.add_parser("profile", help="update preferences.md from your ratings now")
+    pf.add_argument("--rebuild", action="store_true", help="use every rating, not just new ones")
+    pf.add_argument("--propose", action="store_true",
+                    help="write preferences.proposed.md instead of changing preferences.md")
+    ac = sub.add_parser("act", help="record that you acted on a reel")
+    ac.add_argument("reel_id", type=int)
+    ac.add_argument("--note")
+    stt = sub.add_parser("screentime", help="log Instagram minutes for a day")
+    stt.add_argument("minutes", type=int)
+    stt.add_argument("--date", default=None)
 
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -86,6 +99,23 @@ def main(argv: list[str] | None = None) -> int:
                          "queued for the next run.")
             print("WARNING: daily budget reached, stopped early.", file=sys.stderr)
         notes += [w for w in res.warnings if "budget" not in w.lower()]
+        if args.cmd == "run" and not res.budget_hit:
+            from .feedback.profile import is_due, update_profile
+            from .feedback.research import process_briefs
+            b = process_briefs(db, cfg)
+            if b["done"] or b["failed"]:
+                print(f"briefs: done={b['done']} failed={b['failed']}")
+            if is_due(db, cfg):
+                try:
+                    up = update_profile(db, LLM(cfg, db), cfg)
+                    if "changes" in up:
+                        where = ("preferences.md updated" if up["applied"] else
+                                 "proposed changes in preferences.proposed.md")
+                        notes.append(f"Weekly profile update from {up['ratings_used']} ratings "
+                                     f"({where}): " + "; ".join(up["changes"][:5]))
+                        print(notes[-1])
+                except Exception as e:  # never lose the digest over this
+                    print(f"profile update failed: {e}", file=sys.stderr)
         if args.cmd == "run":
             build_digest(db, cfg, note=" ".join(notes) or None)
             print(f"Digest ready: http://{cfg.get('digest.host')}:{cfg.get('digest.port')}/")
@@ -119,6 +149,40 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  failed #{row['id']} {row['url']}: {row['error']}")
         s = day_stats(db, today())
         print(f"today: scanned={s['scanned']} slop={s['slop_pct']}% cost=${s['cost']:.4f}")
+    elif args.cmd == "stats":
+        from .digest.stats import compute
+        st = compute(db, cfg)
+        print(f"21-day test: started {st['start']}, day {st['elapsed']} of {st['days']}\n")
+        for c in st["criteria"]:
+            print(f"  [{c['status']:>13}] {c['name']}: {c['value']}  (target {c['target']})")
+        e = st["extras"]
+        if e["cost_per_feed_reel"] is not None:
+            print(f"\n  cost per feed reel ${e['cost_per_feed_reel']:.4f} -> "
+                  f"${e['projected_150']:.2f}/day at 150, ${e['projected_1000']:.2f}/day at 1000")
+        print(f"  useful rate manual vs feed: {e['useful_pct_manual']}% vs {e['useful_pct_feed']}%")
+        print(f"\nFull table: http://{cfg.get('digest.host')}:{cfg.get('digest.port')}/stats")
+    elif args.cmd == "deeper":
+        from .feedback.research import process_briefs
+        print(process_briefs(db, cfg))
+    elif args.cmd == "profile":
+        from .feedback.profile import update_profile
+        up = update_profile(db, LLM(cfg, db), cfg, rebuild=args.rebuild,
+                            apply=False if args.propose else None)
+        if "skipped" in up:
+            print("Skipped:", up["skipped"])
+        else:
+            print(f"Used {up['ratings_used']} ratings. Wrote {up['written_to']} "
+                  f"(backup: {up['backup']}). Cost ${up['cost']:.4f}")
+            for c in up["changes"]:
+                print("  -", c)
+    elif args.cmd == "act":
+        from .feedback.ratings import record_action
+        record_action(db, args.reel_id, args.note)
+        print("saved")
+    elif args.cmd == "screentime":
+        from .feedback.ratings import set_screen_time
+        set_screen_time(db, args.date or today(), args.minutes)
+        print("saved")
     return 0
 
 

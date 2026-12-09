@@ -2,7 +2,8 @@
 
 Watches reels for you, throws out the slop, and gives you a short daily digest to rate.
 See `PRD.md` for the full plan. Built so far: **Phase 0** (the whole pipeline on URLs and files
-you submit by hand) and **Phase 1** (automatic collection from your Reels feed).
+you submit by hand), **Phase 1** (automatic collection from your Reels feed), and **Phase 2**
+(feedback loop, "go deeper" briefs, and the 21-day test tracker). Next step: run the test.
 
 ```
 Reels feed (Playwright) ─┐
@@ -121,6 +122,46 @@ python -m scroll_agent resume
 If the URL stops changing (Instagram changed its layout), it stops after a few tries and warns
 you. **All Instagram-specific selectors and phrases are in `scroll_agent/ingest/selectors.py`.**
 
+## Using it (Phase 2: feedback loop and the 21-day test)
+
+**On each digest item**
+- **Useful / Not useful / Go deeper**, plus an optional note. Notes are the strongest signal for
+  the profile update, so use them ("more like this, but with prices", "already knew this").
+- **Go deeper** starts a research brief in the background right away. Sonnet runs up to 5 web
+  searches, checks the reel's claims, and writes a short brief: what it is, does it hold up, how
+  to act on it, and anything else worth knowing, with sources. A "Brief in progress…" link
+  appears and the brief page refreshes until it's ready (usually a minute or two, roughly
+  $0.05–0.15 each). Briefs still queued are also written on the next `run`. To wait for `run`
+  instead of starting right away, set `feedback.research_on_click: false`.
+- **I acted on it** records a real action (looked it up, signed up, shared, saved to notes).
+  This is the PRD's "at least one action per week" criterion. It's separate from the rating.
+
+**Weekly profile update.** When `run` finds it's been 7+ days since the last update and there
+are at least 5 new ratings, Sonnet rewrites `preferences.md` from your ratings, notes and
+actions. It's told to keep your structure and wording. The old version is saved to
+`data/preferences_history/` first, and the digest shows what changed. To review changes
+before they apply, set `feedback.profile_auto_apply: false`; it then writes
+`preferences.proposed.md` instead. Commands:
+
+```bash
+python -m scroll_agent profile              # update now from ratings since the last update
+python -m scroll_agent profile --propose    # write preferences.proposed.md only
+python -m scroll_agent profile --rebuild    # use every rating ever, not just new ones
+```
+
+**The 21-day test** (`/stats` page, or `python -m scroll_agent stats`):
+
+1. Before starting, set `test.baseline_screen_time_minutes` in `config.yaml` to your
+   average daily Instagram minutes from Screen Time. Set `test.start_date` to day 1, or leave
+   it null to start on the first digest.
+2. Each day, log Instagram minutes on the stats page (or `python -m scroll_agent screentime 62`).
+3. The page tracks each success criterion (digest opened ≥17/21 days, ≥70% of items rated,
+   ≥1 action per week, useful rate trending up, screen time below baseline, cost < $1/day),
+   shows a by-day table, and has numbers for the open questions: cost per reel projected to 150 and
+   1,000 reels, manual vs feed useful rate, go-deeper usage.
+
+Other commands: `deeper` (write queued briefs now), `act <reel_id>`.
+
 ## Scheduling
 
 Run it once a day with cron (`crontab -e`), for example at 7:10am:
@@ -159,7 +200,8 @@ Every rating is kept, so the preference profile can be rebuilt at any time.
 pytest -q
 ```
 
-They run the whole pipeline (real ffmpeg, fake Claude client) and the feed scroller (real
+They run the whole pipeline, the Phase 2 feedback loop (briefs with pause/resume and
+sources, web-HTML escaping, profile update and its weekly trigger, stats math), (real ffmpeg, fake Claude client) and the feed scroller (real
 Chromium against a fake Reels page: cap, dedupe, screenshots, challenge page, warning dialog,
 stuck feed, not logged in) with no key and no network. If Playwright's own Chromium isn't
 installed, point `SCROLL_AGENT_TEST_CHROMIUM` at a Chrome/Chromium binary.
@@ -172,11 +214,12 @@ scroll_agent/
   process/   ffmpeg + faster-whisper
   score/     LLM wrapper (budget, cost), triage, scoring
   digest/    digest builder + Flask page
-  feedback/  ratings                            (Phase 2: profile updates, go-deeper briefs)
+  feedback/  ratings, actions, screen time, profile updates, go-deeper research
+  digest/    (also) stats.py: the 21-day test numbers
   storage/   SQLite schema + helpers
 ```
 
-## Not built yet
+## Not built
 
-- **Phase 2:** weekly `preferences.md` update from ratings, "go deeper" research briefs
-  (Sonnet + web search), a 21-day stats page against the success criteria, optional email.
+- Emailing the digest (optional in the PRD). The digest page is local only.
+- Phase 3 (TikTok, phone share sheet, friends). Only if the test passes.

@@ -19,12 +19,14 @@
   form.rate input[type=text] { flex: 1 1 200px; padding: .35rem; }
   button { padding: .35rem .7rem; border: 1px solid #bbb; background: #fff; border-radius: 5px; cursor: pointer; }
   button.on { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .nav { font-size: .9rem; margin: 0; }
   .past a { margin-right: .5rem; font-size: .9rem; }
   .inbox { margin-top: 2rem; border-top: 2px solid #ddd; padding-top: 1rem; }
   .inbox input { padding: .35rem; width: 100%; box-sizing: border-box; margin-bottom: .4rem; }
 </style>
 </head>
 <body>
+<p class="nav"><a href="/">Today</a> · <a href="/stats">21-day test</a></p>
 <h1>Digest for {{ day }}</h1>
 <div class="stats">
   Scanned today: <b>{{ stats.scanned }}</b>
@@ -60,6 +62,15 @@
     <button name="rating" value="not_useful" class="{{ 'on' if it.rating == 'not_useful' }}">Not useful</button>
     <button name="rating" value="go_deeper" class="{{ 'on' if it.rating == 'go_deeper' }}">Go deeper</button>
     <input type="text" name="note" placeholder="Optional note" value="{{ it.rating_note or '' }}">
+  </form>
+  <form class="rate" method="post" action="/act">
+    <input type="hidden" name="reel_id" value="{{ it.reel_id }}">
+    <input type="hidden" name="day" value="{{ day }}">
+    <button class="{{ 'on' if it.acted }}" title="Looked it up, signed up, shared, saved to notes...">
+      {{ "Acted on it ✓" if it.acted else "I acted on it" }}</button>
+    {% if it.brief_status == 'done' %}<a href="/brief/{{ it.reel_id }}">Read the brief →</a>
+    {% elif it.brief_status in ('queued', 'running') %}<a href="/brief/{{ it.reel_id }}">Brief in progress…</a>
+    {% elif it.brief_status == 'failed' %}<a href="/brief/{{ it.reel_id }}">Brief failed (see why)</a>{% endif %}
   </form>
 </article>
 {% endfor %}
