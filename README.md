@@ -1,11 +1,12 @@
 # Scroll Agent (personal prototype)
 
 Watches reels for you, throws out the slop, and gives you a short daily digest to rate.
-See `PRD.md` for the full plan. This repo is **Phase 0**: the whole pipeline, run on URLs
-and files you submit by hand. Browser automation (Phase 1) comes later.
+See `PRD.md` for the full plan. Built so far: **Phase 0** (the whole pipeline on URLs and files
+you submit by hand) and **Phase 1** (automatic collection from your Reels feed).
 
 ```
-add URL/file ─► download (yt-dlp) ─► ffmpeg audio + frames ─► faster-whisper transcript
+Reels feed (Playwright) ─┐
+add URL/file ────────────┴► download (yt-dlp) ─► ffmpeg audio + frames ─► faster-whisper transcript
    ─► triage (claude-haiku-5-5, text only; manual items skip it)
    ─► score + write-up (claude-sonnet-5-5, with frames, against preferences.md)
    ─► daily digest page ─► your ratings (stored in SQLite)
@@ -19,6 +20,7 @@ You need Python 3.11+ and ffmpeg (`brew install ffmpeg` or `apt install ffmpeg`)
 cd scroll-agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+playwright install chromium     # browser for Phase 1
 ```
 
 Credentials for Claude, either one:
@@ -53,6 +55,71 @@ next `run`.
 - save the video and use `add --file`, or
 - set `ingest.cookies_file` in `config.yaml` to a cookies.txt exported from your own browser.
   The agent never sees your password.
+
+## Using it (Phase 1: your Reels feed)
+
+**1. Log in once, by hand.**
+
+```bash
+python -m scroll_agent login
+```
+
+A browser window opens on instagram.com. Log in as normal, including 2FA. The window closes
+once it sees you're logged in. The session lives in `browser_profile/` (git-ignored, chmod 700),
+the same way any browser keeps you logged in. The agent never reads, stores, or types your
+password.
+
+**2. Try a small scroll and watch it.**
+
+Set `ingest.daily_reel_cap: 10` in `config.yaml` for the first few days, then:
+
+```bash
+python -m scroll_agent scroll --debug
+```
+
+You'll see the window open the Reels tab and move through reels. Each new reel stays on screen
+for a random 4–18 s (never more than 1.5× the clip's length), and there's an occasional longer pause.
+Reels already collected get a short glance and are skipped. `--debug` saves a screenshot and
+the extracted creator/caption for every reel to `data/debug/<date>/`, so you can check what it read.
+
+**3. Then let `run` do everything:** cleanup, scroll, process, digest.
+
+```bash
+python -m scroll_agent run              # or: run --no-scroll
+```
+
+### What it does on the feed
+
+- **Read-only.** It presses the down arrow (mouse wheel as a fallback) and Escape to close popups.
+  It never clicks anything, so no likes, follows, comments, shares, or DMs.
+- **For each new reel it saves** the URL (also the dedupe key), creator, caption, hashtags, and 4
+  screenshots of the video taken while it watches.
+- **During processing**, yt-dlp downloads the video with the session cookies (exported to
+  `data/ig_cookies.txt`, chmod 600) so the reel gets a transcript. Downloads are spaced 2–6 s
+  apart. If Instagram pushes back (login required, rate limit), downloads turn off for the rest
+  of the run, you get a notification, and reels are scored on caption + screenshots.
+  Set `download_feed_media: false` to never download feed media.
+- **Limits:** `daily_reel_cap` (new reels per day), `max_session_minutes`, and a view limit in
+  case the feed keeps showing reels it already has.
+
+### When Instagram shows a challenge
+
+If it sees a challenge or checkpoint URL, a login form, a captcha frame, or a warning dialog
+("suspicious activity", "we suspect automated behavior", "action blocked", ...), it:
+
+1. stops immediately, without touching the challenge,
+2. saves a screenshot to `data/challenge_<time>.png`,
+3. writes `data/HALT`, sends a desktop notification, and logs to `data/alerts.log`,
+4. shows a banner on the digest page. Every later run skips the feed (manual items still process).
+
+Deal with it yourself in a normal browser. Consider lowering the cap. Then:
+
+```bash
+python -m scroll_agent resume
+```
+
+If the URL stops changing (Instagram changed its layout), it stops after a few tries and warns
+you. **All Instagram-specific selectors and phrases are in `scroll_agent/ingest/selectors.py`.**
 
 ## Scheduling
 
@@ -92,13 +159,16 @@ Every rating is kept, so the preference profile can be rebuilt at any time.
 pytest -q
 ```
 
-They run the whole pipeline (real ffmpeg, fake Claude client) with no key and no network.
+They run the whole pipeline (real ffmpeg, fake Claude client) and the feed scroller (real
+Chromium against a fake Reels page: cap, dedupe, screenshots, challenge page, warning dialog,
+stuck feed, not logged in) with no key and no network. If Playwright's own Chromium isn't
+installed, point `SCROLL_AGENT_TEST_CHROMIUM` at a Chrome/Chromium binary.
 
 ## Layout
 
 ```
 scroll_agent/
-  ingest/    manual inbox, yt-dlp download      (Phase 1: playwright feed scroller)
+  ingest/    manual inbox, yt-dlp download, browser login, feed scroller, selectors.py
   process/   ffmpeg + faster-whisper
   score/     LLM wrapper (budget, cost), triage, scoring
   digest/    digest builder + Flask page
@@ -108,8 +178,5 @@ scroll_agent/
 
 ## Not built yet
 
-- **Phase 1:** Playwright persistent-profile login (you log in by hand), Reels scrolling with
-  human pacing and the daily cap, stop-and-notify on any challenge/captcha/warning, all
-  selectors in one module.
 - **Phase 2:** weekly `preferences.md` update from ratings, "go deeper" research briefs
   (Sonnet + web search), a 21-day stats page against the success criteria, optional email.

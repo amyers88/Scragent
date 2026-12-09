@@ -34,6 +34,9 @@ def fetch(url: str, reel_id: int, cfg: Config) -> Fetched:
         "socket_timeout": cfg.get("ingest.download_timeout_seconds", 120),
     }
     cookies = cfg.get("ingest.cookies_file")
+    auto = cfg.data_dir / "ig_cookies.txt"  # written by the feed scroller
+    if not cookies and auto.exists():
+        cookies = str(auto)
     if cookies:
         opts["cookiefile"] = str(Path(cookies).expanduser())
     with yt_dlp.YoutubeDL(opts) as ydl:

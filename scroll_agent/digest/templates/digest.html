@@ -33,6 +33,7 @@
   {% if stats.failed %}· Failed: {{ stats.failed }}{% endif %}
   {% if pending %}· Pending: {{ pending }}{% endif %}
 </div>
+{% if halted %}<div class="note"><b>Feed scrolling is stopped.</b> {{ halted }}<br>Check your Instagram account yourself, then run <code>python -m scroll_agent resume</code>.</div>{% endif %}
 {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
 {% if digest and digest.note %}<div class="note">{{ digest.note }}</div>{% endif %}
 

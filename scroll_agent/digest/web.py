@@ -8,6 +8,7 @@ from flask import Flask, abort, redirect, render_template, request, url_for
 from ..config import Config
 from ..feedback.ratings import rate
 from ..ingest.manual import add_manual
+from ..notify import is_halted
 from ..storage.db import DB, now_iso, today
 from .build import day_stats, digest_items
 
@@ -34,7 +35,7 @@ def create_app(cfg: Config, db: DB) -> Flask:
         return render_template("digest.html", day=day, digest=d, items=items,
                                stats=day_stats(db, day), past=past, pending=pending,
                                budget=cfg.get("budget.daily_usd"),
-                               msg=request.args.get("msg"))
+                               msg=request.args.get("msg"), halted=is_halted(cfg))
 
     @app.post("/rate")
     def post_rate():

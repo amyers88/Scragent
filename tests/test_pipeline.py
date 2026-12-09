@@ -130,3 +130,17 @@ def test_budget_stops_processing(env):
     assert res.budget_hit
     assert len(client.calls) == 1  # first call spends the budget, then we stop
     assert len(db.pending_reels()) >= 2
+
+
+def test_feed_reel_uses_screenshots_when_no_download(env):
+    cfg, db, llm, client, tmp = env
+    cfg.raw["ingest"]["download_feed_media"] = False
+    rid, _ = db.add_reel("https://www.instagram.com/reel/SHOTS", "feed", caption="Pricing tip")
+    work = cfg.media_dir / f"{rid}_work"
+    work.mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64",
+                    "-frames:v", "1", str(work / "shot_0.jpg")], check=True)
+    res = run(db, cfg, llm)
+    assert res.processed == 1
+    score_call = [c for c in client.calls if c["output_format"] is ScoreResult][0]
+    assert sum(b["type"] == "image" for b in score_call["messages"][0]["content"]) == 1

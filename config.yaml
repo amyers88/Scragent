@@ -4,9 +4,30 @@ data_dir: data                  # SQLite db, media, logs
 preferences_file: preferences.md
 
 ingest:
-  daily_reel_cap: 150           # Phase 1: max reels collected from the feed per day
+  # --- Phase 1: Reels feed scrolling ---
+  feed_enabled: true            # `run` scrolls the feed before processing
+  daily_reel_cap: 150           # max NEW reels collected from the feed per day. Start low.
+  dwell_seconds: [4, 18]        # random time spent on each new reel
+  duplicate_dwell_seconds: [2, 5]   # time on a reel already collected before
+  long_pause_chance: 0.08       # chance of an occasional longer pause after a reel
+  long_pause_seconds: [20, 60]
+  max_views_per_new_reel: 3     # stop if the feed keeps showing reels we already have
+  max_session_minutes: 45       # hard stop for one scrolling session
+  max_stuck_scrolls: 4          # stop if the URL stops changing (selectors likely broke)
+  navigation_wait_ms: 1500
+  mute: true
+  headless: false               # visible window by default, so you can watch it
+  browser_profile_dir: browser_profile   # holds the logged-in session (git-ignored)
+  browser_executable: null      # optional path to a Chrome/Chromium binary
+  viewport_width: 1280
+  viewport_height: 900
+  # Media for feed reels: yt-dlp with the session cookies, so reels get a transcript.
+  # Set false to rely on caption + screenshots only (fewer requests to Instagram).
+  download_feed_media: true
+  download_delay_seconds: [2, 6]
+  # --- Manual + download ---
   download_timeout_seconds: 120
-  cookies_file: null            # optional cookies.txt exported from your browser, if yt-dlp gets refused
+  cookies_file: null            # optional cookies.txt; feed runs write data/ig_cookies.txt
 
 process:
   frames_per_reel: 4            # PRD: 3 to 5
