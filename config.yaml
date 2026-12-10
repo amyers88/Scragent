@@ -25,6 +25,12 @@ ingest:
   # Set false to rely on caption + screenshots only (fewer requests to Instagram).
   download_feed_media: true
   download_delay_seconds: [2, 6]
+  # --- Creator watchlist: newest reels from creators you picked ---
+  watchlist_enabled: true       # `run` checks the watchlist (before the feed)
+  watchlist_file: watchlist.txt # one username per line; `creators add <name>` edits it
+  watchlist_reels_per_creator: 3   # newest reels looked at per creator per run
+  watchlist_daily_cap: 30       # max NEW watchlist reels per day (separate from daily_reel_cap)
+  watchlist_pause_seconds: [3, 10] # pause between creators
   # --- Manual + download ---
   download_timeout_seconds: 120
   cookies_file: null            # optional cookies.txt; feed runs write data/ig_cookies.txt
@@ -33,6 +39,10 @@ process:
   frames_per_reel: 4            # PRD: 3 to 5
   frame_width: 512              # px; smaller frames = fewer image tokens
   media_retention_days: 7       # media auto-deleted after this; text records kept
+  # Triage feed reels on creator + caption BEFORE downloading; slop is never downloaded.
+  # Captions shorter than this fall back to download -> transcribe -> triage.
+  triage_before_download: true
+  early_triage_min_caption_chars: 20
   transcription:
     enabled: true
     model_size: base            # faster-whisper: tiny, base, small, medium...

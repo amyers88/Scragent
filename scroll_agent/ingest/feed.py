@@ -35,8 +35,21 @@ class ScrollResult:
 
 
 def collected_today(db: DB) -> int:
+    """New reels from the Reels tab today (watchlist reels have their own cap)."""
     return db.one("SELECT COUNT(*) n FROM reels WHERE source = 'feed' "
+                  "AND COALESCE(via, 'feed') = 'feed' "
                   "AND substr(collected_at, 1, 10) = ?", (today(),))["n"]
+
+
+def stop_for_challenge(page, cfg: Config, problem: str) -> str:
+    """Screenshot, write the HALT flag and notify. Never touches the challenge itself."""
+    shot = cfg.data_dir / f"challenge_{int(time.time())}.png"
+    try:
+        page.screenshot(path=str(shot))
+    except Exception:
+        pass
+    halt(cfg, f"Instagram showed a {problem} at {page.url} (screenshot: {shot.name}).")
+    return f"Instagram showed a {problem}"
 
 
 def detect_challenge(page) -> str | None:
@@ -148,15 +161,8 @@ def scroll_feed(db: DB, cfg: Config, *, debug: bool = False,
             while True:
                 problem = detect_challenge(page)
                 if problem:
-                    shot = cfg.data_dir / f"challenge_{int(time.time())}.png"
-                    try:
-                        page.screenshot(path=str(shot))
-                    except Exception:
-                        pass
                     res.halted = True
-                    res.stopped_reason = f"Instagram showed a {problem}"
-                    halt(cfg, f"Instagram showed a {problem} at {page.url} "
-                              f"(screenshot: {shot.name}).")
+                    res.stopped_reason = stop_for_challenge(page, cfg, problem)
                     break
                 if res.collected >= remaining:
                     res.stopped_reason = f"daily cap of {cap} reached"
@@ -190,7 +196,7 @@ def scroll_feed(db: DB, cfg: Config, *, debug: bool = False,
                 caption = info.get("caption")
                 rid, created = db.add_reel(S.canonical_reel_url(code), "feed",
                                            caption=caption, creator=info.get("creator"),
-                                           hashtags=extract_hashtags(caption))
+                                           hashtags=extract_hashtags(caption), via="feed")
                 if created:
                     res.collected += 1
                     dwell = rng.uniform(dwell_lo, dwell_hi)

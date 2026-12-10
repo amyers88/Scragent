@@ -3,15 +3,20 @@
 Watches reels for you, throws out the slop, and gives you a short daily digest to rate.
 See `PRD.md` for the full plan. Built so far: **Phase 0** (the whole pipeline on URLs and files
 you submit by hand), **Phase 1** (automatic collection from your Reels feed), and **Phase 2**
-(feedback loop, "go deeper" briefs, and the 21-day test tracker). Next step: run the test.
+(feedback loop, "go deeper" briefs, and the 21-day test tracker), plus a **creator watchlist**
+and **caption-first triage**. Next step: run the test.
 
 ```
-Reels feed (Playwright) ─┐
-add URL/file ────────────┴► download (yt-dlp) ─► ffmpeg audio + frames ─► faster-whisper transcript
-   ─► triage (claude-haiku-5-5, text only; manual items skip it)
+Creator watchlist ─┐
+Reels feed ────────┴► caption-first triage (claude-haiku-5-5; slop stops here, never downloaded)
+add URL/file ──────────┐   │ possibly valuable
+                       ▼   ▼
+   download (yt-dlp) ─► ffmpeg audio + frames ─► faster-whisper transcript
    ─► score + write-up (claude-sonnet-5-5, with frames, against preferences.md)
    ─► daily digest page ─► your ratings (stored in SQLite)
 ```
+Manual items skip triage. Feed reels with a missing or very short caption are downloaded and
+transcribed first, then triaged on the transcript.
 
 ## Setup
 
@@ -122,6 +127,38 @@ python -m scroll_agent resume
 If the URL stops changing (Instagram changed its layout), it stops after a few tries and warns
 you. **All Instagram-specific selectors and phrases are in `scroll_agent/ingest/selectors.py`.**
 
+## Creator watchlist
+
+Pick creators whose reels you want, and each run checks the newest few reels on their profile.
+It works from day one, so you don't have to wait for the Reels feed to learn your taste.
+
+```bash
+python -m scroll_agent creators add someuser @another https://www.instagram.com/third/
+python -m scroll_agent creators list
+python -m scroll_agent creators remove someuser
+python -m scroll_agent creators --debug       # check now (run does this before the feed)
+```
+
+The list is `watchlist.txt`, one username per line, so you can also edit it by hand. Each run
+opens every creator's Reels tab in a random order, takes the newest
+`watchlist_reels_per_creator` (default 3) it hasn't seen (looking past pinned reels), and
+watches each one like the feed does. It reads the caption and takes screenshots, and it never
+clicks. Same safety rules as the feed: it stops on any challenge or warning and stays stopped
+until `resume`. Limits: `watchlist_daily_cap` (default 30 new reels a day, separate from the
+feed's `daily_reel_cap`) and a 3–10 s pause between creators. Turn it off with
+`watchlist_enabled: false`. Watchlist reels go through triage like feed reels, so a creator's
+off-topic posts are still filtered out.
+
+## Caption-first triage
+
+Feed and watchlist reels are triaged on creator + caption **before** anything is downloaded.
+Only reels triage calls possibly valuable get downloaded, transcribed and scored. That means
+far fewer requests to Instagram and much less local transcription time, and Haiku costs a
+fraction of a cent per reel. Reels whose caption is shorter than
+`process.early_triage_min_caption_chars` (20) use the old order: download, transcribe, then
+triage on the transcript. To go back to the old order for everything, set
+`process.triage_before_download: false`.
+
 ## Using it (Phase 2: feedback loop and the 21-day test)
 
 **On each digest item**
@@ -197,20 +234,24 @@ Every rating is kept, so the preference profile can be rebuilt at any time.
 ## Tests
 
 ```bash
-pytest -q
+.venv/bin/python -m pytest -q
 ```
 
-They run the whole pipeline, the Phase 2 feedback loop (briefs with pause/resume and
-sources, web-HTML escaping, profile update and its weekly trigger, stats math), (real ffmpeg, fake Claude client) and the feed scroller (real
-Chromium against a fake Reels page: cap, dedupe, screenshots, challenge page, warning dialog,
-stuck feed, not logged in) with no key and no network. If Playwright's own Chromium isn't
+They run the whole pipeline with real ffmpeg and a fake Claude client, including caption-first
+triage (slop never downloaded, short captions fall back). They also cover the Phase 2 feedback
+loop (briefs with pause/resume and sources, web-HTML escaping, profile update and its weekly
+trigger, stats math). The feed scroller runs in real Chromium against a fake Reels page (cap,
+dedupe, screenshots, challenge page, warning dialog, stuck feed, not logged in), and the
+creator watchlist against fake profile and reel pages (newest per creator, dedupe, separate
+cap, challenge, list file). No key and no network needed. If Playwright's own Chromium isn't
 installed, point `SCROLL_AGENT_TEST_CHROMIUM` at a Chrome/Chromium binary.
 
 ## Layout
 
 ```
 scroll_agent/
-  ingest/    manual inbox, yt-dlp download, browser login, feed scroller, selectors.py
+  ingest/    manual inbox, yt-dlp download, browser login, feed scroller, creator watchlist,
+             selectors.py
   process/   ffmpeg + faster-whisper
   score/     LLM wrapper (budget, cost), triage, scoring
   digest/    digest builder + Flask page

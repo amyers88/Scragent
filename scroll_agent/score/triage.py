@@ -28,14 +28,21 @@ data point, or opportunity the viewer could use.
 
 When unsure between entertainment and possibly_valuable, choose possibly_valuable; a \
 stronger model reviews those next. You only see the caption and the audio transcript, \
-not the video."""
+not the video. Sometimes the transcript has not been fetched yet: then judge from the \
+creator and caption alone, and only call a reel slop or entertainment when the caption \
+makes that clear."""
 
 
 def triage(llm: LLM, cfg: Config, reel_id: int, caption: str | None, creator: str | None,
            transcript: str | None) -> TriageResult:
+    """`transcript=None` means not fetched yet (caption-first triage); "" means no speech."""
+    if transcript is None:
+        spoken = "(not fetched yet: judge from the creator and caption)"
+    else:
+        spoken = transcript or "(no speech)"
     text = (f"Creator: @{creator or 'unknown'}\n"
             f"Caption:\n{caption or '(none)'}\n\n"
-            f"Transcript:\n{transcript or '(no speech)'}")
+            f"Transcript:\n{spoken}")
     return llm.parse(stage="triage", model=cfg.require("models.triage"), system=SYSTEM,
                      content=text, output_format=TriageResult,
                      effort=cfg.get("models.triage_effort", "low"), max_tokens=2000,

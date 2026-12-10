@@ -144,3 +144,50 @@ def test_feed_reel_uses_screenshots_when_no_download(env):
     assert res.processed == 1
     score_call = [c for c in client.calls if c["output_format"] is ScoreResult][0]
     assert sum(b["type"] == "image" for b in score_call["messages"][0]["content"]) == 1
+
+
+def test_triage_before_download_skips_slop(env, monkeypatch):
+    """Feed reels with a real caption are triaged first; slop is never downloaded."""
+    from scroll_agent import pipeline
+    from scroll_agent.ingest.download import Fetched
+
+    cfg, db, llm, client, tmp = env
+    video = make_video(tmp / "clip.mp4")
+    fetched = []
+
+    def fake_fetch(url, rid, cfg_):
+        fetched.append(url)
+        return Fetched(media_path=str(video), caption=None, creator=None)
+
+    monkeypatch.setattr(pipeline.download, "fetch", fake_fetch)
+    db.add_reel("https://www.instagram.com/reel/SLOP1", "feed",
+                caption="SLOP thirst trap with a long enough caption", creator="a")
+    db.add_reel("https://www.instagram.com/reel/GOOD1", "feed",
+                caption="New AI tool that drafts commercial lease abstracts", creator="b")
+    db.add_reel("https://www.instagram.com/reel/SHORT", "feed", caption="lol", creator="c")
+    res = run(db, cfg, llm)
+    assert res.failed == 0, db.q("SELECT error FROM reels")
+    assert res.filtered == 1 and res.processed == 2
+    # slop was never downloaded; the good one and the short-caption one were
+    assert not any("SLOP1" in u for u in fetched)
+    assert any("GOOD1" in u for u in fetched) and any("SHORT" in u for u in fetched)
+    triage_calls = [c for c in client.calls if c["output_format"] is TriageResult]
+    assert len(triage_calls) == 3                      # exactly one triage per reel
+    early = [c for c in triage_calls if "not fetched yet" in c["messages"][0]["content"]]
+    assert len(early) == 2                             # SHORT used the old order instead
+
+
+def test_triage_before_download_can_be_turned_off(env, monkeypatch):
+    from scroll_agent import pipeline
+    from scroll_agent.ingest.download import Fetched
+
+    cfg, db, llm, client, tmp = env
+    cfg.raw["process"]["triage_before_download"] = False
+    video = make_video(tmp / "clip.mp4")
+    fetched = []
+    monkeypatch.setattr(pipeline.download, "fetch", lambda url, rid, c: (
+        fetched.append(url), Fetched(media_path=str(video)))[1])
+    db.add_reel("https://www.instagram.com/reel/SLOP2", "feed",
+                caption="SLOP thirst trap with a long enough caption", creator="a")
+    res = run(db, cfg, llm)
+    assert res.filtered == 1 and len(fetched) == 1     # downloaded first, then filtered

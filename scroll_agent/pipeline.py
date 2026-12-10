@@ -46,6 +46,22 @@ def process_reel(db: DB, cfg: Config, llm: LLM, reel, state: dict | None = None)
     want_download = (not media_path and reel["url"].startswith("http")
                      and not state.get("downloads_off")
                      and (not is_feed or cfg.get("ingest.download_feed_media", True)))
+
+    # 0. Caption-first triage: when a feed reel would be downloaded and its caption says
+    # enough, triage on creator + caption first and skip the download for slop. Saves
+    # requests to Instagram and local transcription time. Short or missing captions fall
+    # back to the old order (download, transcribe, then triage with the transcript).
+    triaged = False
+    min_chars = int(cfg.get("process.early_triage_min_caption_chars", 20))
+    if (want_download and reel["source"] != "manual"
+            and cfg.get("process.triage_before_download", True)
+            and len((caption or "").strip()) >= min_chars):
+        t = triage.triage(llm, cfg, rid, caption, creator, None)
+        db.upsert_analysis(rid, triage_label=t.label, triage_reason=t.reason)
+        if t.label != "possibly_valuable":
+            return "filtered"
+        triaged = True
+
     if want_download:
         if is_feed and state.get("downloaded_any"):
             lo, hi = cfg.get("ingest.download_delay_seconds", [2, 6])
@@ -81,7 +97,7 @@ def process_reel(db: DB, cfg: Config, llm: LLM, reel, state: dict | None = None)
     # 3. Triage (feed only; manual items skip it)
     if reel["source"] == "manual":
         db.upsert_analysis(rid, triage_label="manual", triage_reason="submitted by hand")
-    else:
+    elif not triaged:
         t = triage.triage(llm, cfg, rid, caption, creator, transcript)
         db.upsert_analysis(rid, triage_label=t.label, triage_reason=t.reason)
         if t.label != "possibly_valuable":

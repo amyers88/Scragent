@@ -134,7 +134,14 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        self._migrate()
         self.conn.commit()
+
+    def _migrate(self) -> None:
+        """Add columns introduced after a database was first created."""
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(reels)")}
+        if "via" not in cols:  # how a feed reel was found: 'feed' or 'watchlist'
+            self.conn.execute("ALTER TABLE reels ADD COLUMN via TEXT")
 
     # ---- generic helpers -------------------------------------------------
     def q(self, sql: str, params: Iterable[Any] = ()) -> list[sqlite3.Row]:
@@ -151,17 +158,23 @@ class DB:
     # ---- reels -----------------------------------------------------------
     def add_reel(self, url: str, source: str, caption: str | None = None,
                  creator: str | None = None, hashtags: list[str] | None = None,
-                 media_path: str | None = None) -> tuple[int, bool]:
-        """Insert a reel. Returns (id, created). Dedupes by URL."""
+                 media_path: str | None = None, via: str | None = None) -> tuple[int, bool]:
+        """Insert a reel. Returns (id, created). Dedupes by URL.
+
+        `via` says how a 'feed' reel was found: 'feed' (Reels tab) or 'watchlist'."""
         existing = self.one("SELECT id FROM reels WHERE url = ?", (url,))
         if existing:
             return existing["id"], False
         rid = self.x(
-            "INSERT INTO reels (url, creator, caption, hashtags, collected_at, source, media_path)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (url, creator, caption, json.dumps(hashtags or []), now_iso(), source, media_path),
+            "INSERT INTO reels (url, creator, caption, hashtags, collected_at, source, media_path,"
+            " via) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (url, creator, caption, json.dumps(hashtags or []), now_iso(), source, media_path,
+             via),
         )
         return rid, True
+
+    def has_reel(self, url: str) -> bool:
+        return self.one("SELECT 1 FROM reels WHERE url = ?", (url,)) is not None
 
     def update_reel(self, reel_id: int, **fields: Any) -> None:
         if not fields:

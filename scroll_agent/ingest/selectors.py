@@ -20,6 +20,21 @@ def canonical_reel_url(shortcode: str) -> str:
     return f"https://www.instagram.com/reel/{shortcode}"
 
 
+# ---- Creator watchlist: a profile's Reels grid, newest first (pinned reels come first) ----
+USERNAME_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
+
+
+def profile_reels_url(username: str) -> str:
+    return f"https://www.instagram.com/{username}/reels/"
+
+
+# Grid links look like /reel/<code>/ or /<username>/reel/<code>/ (also /p/ for posts).
+GRID_LINK_RE = re.compile(r"/(?:reels?|p)/([A-Za-z0-9_-]{5,})/?$")
+READ_PROFILE_GRID_JS = r"""
+() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href'))
+"""
+
+
 # ---- Challenges / warnings: on ANY of these the agent stops (never bypasses) ----
 CHALLENGE_URL_PARTS = (
     "/challenge", "/checkpoint", "/accounts/login", "/accounts/suspended",

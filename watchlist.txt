@@ -1,0 +1,4 @@
+# Creator watchlist: one Instagram username per line. `#` starts a comment.
+# Each run looks at the newest few reels of every creator here.
+# Add from the terminal:  python -m scroll_agent creators add someuser @another
+# Pick creators who post what preferences.md asks for (AI tools, startups, CRE).

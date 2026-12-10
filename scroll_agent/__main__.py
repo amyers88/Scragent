@@ -29,6 +29,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("login", help="open a browser and log in to Instagram yourself (once)")
     sc = sub.add_parser("scroll", help="scroll the Reels feed and collect reels (no processing)")
     sc.add_argument("--debug", action="store_true", help="save a screenshot + JSON per reel")
+    cr = sub.add_parser("creators", help="creator watchlist: check (default), list, add, remove")
+    cr.add_argument("action", nargs="?", default="check",
+                    choices=["check", "list", "add", "remove"])
+    cr.add_argument("names", nargs="*", help="usernames, @names or profile URLs")
+    cr.add_argument("--debug", action="store_true", help="save a screenshot + JSON per reel")
     sub.add_parser("resume", help="clear the stop flag after checking your account")
     sub.add_parser("process", help="process pending reels (transcribe, triage, score)")
     d = sub.add_parser("digest", help="build/print a day's digest")
@@ -72,6 +77,29 @@ def main(argv: list[str] | None = None) -> int:
         res = scroll_feed(db, cfg, debug=args.debug)
         print(f"collected={res.collected} seen={res.seen} stopped: {res.stopped_reason}")
         return 2 if res.halted else 0
+    elif args.cmd == "creators":
+        from .ingest import watchlist as wl
+        if args.action in ("add", "remove") and not args.names:
+            print(f"Give one or more usernames to {args.action}.", file=sys.stderr)
+            return 1
+        if args.action == "add":
+            added = wl.add_creators(cfg, args.names)
+            print(f"Added: {', '.join(added) or 'nothing new'}")
+        elif args.action == "remove":
+            removed = wl.remove_creators(cfg, args.names)
+            print(f"Removed: {', '.join(removed) or 'none of those were listed'}")
+        elif args.action == "list":
+            names = wl.load_watchlist(cfg)
+            print(f"{len(names)} creators in {wl.watchlist_path(cfg).name}")
+            for n in names:
+                print(f"  @{n}")
+        else:
+            wres = wl.check_watchlist(db, cfg, debug=args.debug)
+            print(f"collected={wres.collected} creators={wres.creators_checked} "
+                  f"stopped: {wres.stopped_reason}")
+            for w in wres.warnings:
+                print(f"  {w}")
+            return 2 if wres.halted else 0
     elif args.cmd == "resume":
         print("Stop flag cleared." if resume(cfg) else "Agent wasn't stopped.")
     elif args.cmd in ("process", "run"):
@@ -79,7 +107,25 @@ def main(argv: list[str] | None = None) -> int:
         exit_code = 0
         if args.cmd == "run":
             cleanup_media(db, cfg)
-            if cfg.get("ingest.feed_enabled", True) and not args.no_scroll:
+            halted_now = False
+            if cfg.get("ingest.watchlist_enabled", True) and not args.no_scroll:
+                from .ingest.watchlist import check_watchlist, load_watchlist
+                if load_watchlist(cfg):
+                    wres = check_watchlist(db, cfg)
+                    print(f"creators: collected={wres.collected} "
+                          f"checked={wres.creators_checked} stopped: {wres.stopped_reason}")
+                    if wres.halted:
+                        halted_now = True
+                        exit_code = 2
+                        notes.append(f"Instagram checks are stopped: {wres.stopped_reason}. "
+                                     "Check your Instagram account, then run "
+                                     "`python -m scroll_agent resume`.")
+                    elif wres.stopped_reason == "not logged in":
+                        notes.append("Creators skipped: not logged in. Run "
+                                     "`python -m scroll_agent login`.")
+                    notes += wres.warnings
+            if (cfg.get("ingest.feed_enabled", True) and not args.no_scroll
+                    and not halted_now):
                 from .ingest.feed import scroll_feed
                 sres = scroll_feed(db, cfg)
                 print(f"scroll: collected={sres.collected} seen={sres.seen} "
